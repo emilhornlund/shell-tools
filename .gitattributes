@@ -1,0 +1,18 @@
+# Normalize text files
+* text=auto eol=lf
+
+# Executable utilities
+bin/** text eol=lf
+*.sh text eol=lf
+
+# Documentation
+*.md text eol=lf
+LICENSE text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
