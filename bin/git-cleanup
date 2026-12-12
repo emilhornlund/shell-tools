@@ -1,0 +1,60 @@
+
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# Ensure the current directory belongs to a Git repository.
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+    echo "Error: Not inside a Git repository." >&2
+    exit 1
+fi
+
+# Identify the primary worktree.
+mapfile -d '' -t entries < <(git worktree list --porcelain -z)
+root="${entries[0]#worktree }"
+
+# Ensure the primary worktree is on main.
+if [[ "$(git -C "$root" symbolic-ref --quiet HEAD)" != "refs/heads/main" ]]; then
+    echo "Error: The primary worktree must be on main." >&2
+    exit 1
+fi
+
+# Prevent deleting the worktree from which the script is invoked.
+if [[ "$(git rev-parse --show-toplevel)" != "$root" ]]; then
+    echo "Error: Run this command from the primary worktree." >&2
+    exit 1
+fi
+
+# Prune stale worktree references.
+git -C "$root" worktree prune --expire now
+
+# Remove all secondary worktrees.
+echo "Removing worktrees..."
+
+mapfile -d '' -t entries < <(
+    git -C "$root" worktree list --porcelain -z
+)
+
+for entry in "${entries[@]}"; do
+    [[ "$entry" == "worktree "* ]] || continue
+
+    path="${entry#worktree }"
+    [[ "$path" == "$root" ]] && continue
+
+    echo "Removing worktree: $path"
+    git -C "$root" worktree remove --force --force "$path"
+done
+
+# Delete all local branches except main.
+echo "Removing branches..."
+
+while IFS= read -r branch; do
+    [[ "$branch" == "main" ]] && continue
+
+    git -C "$root" branch -D -- "$branch"
+done < <(
+    git -C "$root" for-each-ref \
+        --format='%(refname:strip=2)' refs/heads/
+)
+
+echo "Git cleanup complete."
